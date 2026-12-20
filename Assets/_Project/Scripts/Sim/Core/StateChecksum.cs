@@ -11,7 +11,7 @@ namespace FG.Sim
         private const ulong Prime =
             1099511628211UL;
 
-        private const ulong ChecksumVersion = 9UL;
+        private const ulong ChecksumVersion = 10UL;
 
         // =========================================
         // 1. COMPUTE
@@ -26,7 +26,9 @@ namespace FG.Sim
             InputBuffer p2Buffer,
             FighterMovementSettings p1Movement,
             FighterMovementSettings p2Movement, MobilitySettings p1Air, MobilitySettings p2Air,
-            DashTap p1Tap, DashTap p2Tap, CharacterDefinition p1Character, CharacterDefinition p2Character)
+            DashTap p1Tap, DashTap p2Tap, CharacterDefinition p1Character, CharacterDefinition p2Character,
+            bool p1InfiniteHealth, bool p2InfiniteHealth,
+            bool p1FullInvulnerability, bool p2FullInvulnerability)
         {
             ulong hash = OffsetBasis;
 
@@ -107,6 +109,10 @@ namespace FG.Sim
             AddMobility(ref hash, p2Air, p2Tap);
             Add(ref hash, p1Character.DefinitionHash);
             Add(ref hash, p2Character.DefinitionHash);
+            Add(ref hash, p1InfiniteHealth ? 1UL : 0UL);
+            Add(ref hash, p2InfiniteHealth ? 1UL : 0UL);
+            Add(ref hash, p1FullInvulnerability ? 1UL : 0UL);
+            Add(ref hash, p2FullInvulnerability ? 1UL : 0UL);
             return hash;
         }
 

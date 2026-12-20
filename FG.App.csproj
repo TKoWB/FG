@@ -54,6 +54,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Assets\_Project\Scripts\App\Loop\SimulationRunner.cs" />
+    <Compile Include="Assets\_Project\Scripts\App\Loop\TrainingDummyInputProvider.cs" />
     <Compile Include="Assets\_Project\Scripts\App\BootCheck.cs" />
     <Compile Include="Assets\_Project\Scripts\App\Loop\TickAccumulator.cs" />
     <Compile Include="Assets\_Project\Scripts\App\Input\KeyboardInputReader.cs" />
@@ -1307,12 +1308,12 @@
       <HintPath>Library\ScriptAssemblies\Unity.InputSystem.dll</HintPath>
       <Private>False</Private>
     </Reference>
-    <Reference Include="UnityEditor.UI">
-      <HintPath>Library\ScriptAssemblies\UnityEditor.UI.dll</HintPath>
-      <Private>False</Private>
-    </Reference>
     <Reference Include="UnityEngine.UI">
       <HintPath>Library\ScriptAssemblies\UnityEngine.UI.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="UnityEditor.UI">
+      <HintPath>Library\ScriptAssemblies\UnityEditor.UI.dll</HintPath>
       <Private>False</Private>
     </Reference>
   </ItemGroup>

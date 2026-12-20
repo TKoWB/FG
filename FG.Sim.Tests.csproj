@@ -60,6 +60,7 @@
     <Compile Include="Assets\_Project\Tests\EditMode\ComboTests.cs" />
     <Compile Include="Assets\_Project\Tests\EditMode\InputHistoryTests.cs" />
     <Compile Include="Assets\_Project\Tests\EditMode\CombatTests.cs" />
+    <Compile Include="Assets\_Project\Tests\EditMode\TrainingSimulationTests.cs" />
   </ItemGroup>
   <ItemGroup>
     <None Include="Assets\_Project\Tests\EditMode\FG.Sim.Tests.asmdef" />

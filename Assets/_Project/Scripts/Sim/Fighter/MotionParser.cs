@@ -1,3 +1,5 @@
+using System;
+
 namespace FG.Sim
 {
     public static class MotionParser
@@ -33,7 +35,7 @@ namespace FG.Sim
             if (firstTick < 1)
                 firstTick = 1;
 
-            var changes = new DirectionChange[36];
+            Span<DirectionChange> changes = stackalloc DirectionChange[36];
             int count = 0;
             NumpadDirection previous = NumpadDirection.Neutral;
             bool neutralSinceChange = false;
@@ -122,7 +124,7 @@ namespace FG.Sim
             }
         }
 
-        private static bool MatchesQuarterCircleForward(DirectionChange[] changes, int end)
+        private static bool MatchesQuarterCircleForward(Span<DirectionChange> changes, int end)
         {
             return end >= 2 &&
                    IsDown(changes[end - 2].Direction) &&
@@ -130,7 +132,7 @@ namespace FG.Sim
                    changes[end].Direction == NumpadDirection.Forward;
         }
 
-        private static bool MatchesQuarterCircleBack(DirectionChange[] changes, int end)
+        private static bool MatchesQuarterCircleBack(Span<DirectionChange> changes, int end)
         {
             return end >= 2 &&
                    IsDown(changes[end - 2].Direction) &&
@@ -138,7 +140,7 @@ namespace FG.Sim
                    changes[end].Direction == NumpadDirection.Back;
         }
 
-        private static bool MatchesDragonPunch(DirectionChange[] changes, int end)
+        private static bool MatchesDragonPunch(Span<DirectionChange> changes, int end)
         {
             return end >= 2 &&
                    IsForward(changes[end - 2].Direction) &&
@@ -146,7 +148,7 @@ namespace FG.Sim
                    changes[end].Direction == NumpadDirection.DownForward;
         }
 
-        private static bool MatchesDoubleTap(DirectionChange[] changes, int end, bool forward)
+        private static bool MatchesDoubleTap(Span<DirectionChange> changes, int end, bool forward)
         {
             if (end < 1)
                 return false;

@@ -9,8 +9,14 @@ namespace FG.Presentation
         private Sprite tile;
         private Material unlit;
         private Transform p1, p2;
+        private SpriteRenderer p1Feedback;
+        private SpriteRenderer p2Feedback;
         private SpriteRenderer[] p1DebugBoxes;
         private SpriteRenderer[] p2DebugBoxes;
+        private long p1FeedbackStartTick = -1;
+        private long p2FeedbackStartTick = -1;
+        private long p1FeedbackUntilTick = -1;
+        private long p2FeedbackUntilTick = -1;
         private static readonly Color[] DebugColors =
         {
             new Color(1f, .82f, .2f, .24f),
@@ -42,6 +48,8 @@ namespace FG.Presentation
             Box("Right corner", transform, Edge, 1.5f, .06f, 3, line, -1);
             p1 = Fighter("P1", new Color32(55, 191, 185, 255));
             p2 = Fighter("P2", new Color32(233, 134, 84, 255));
+            p1Feedback = CreateFeedback("P1 contact feedback");
+            p2Feedback = CreateFeedback("P2 contact feedback");
             p1DebugBoxes = CreateDebugBoxes("P1 combat boxes");
             p2DebugBoxes = CreateDebugBoxes("P2 combat boxes");
         }
@@ -55,6 +63,18 @@ namespace FG.Presentation
             Box("Head", root, .06f, 1.35f, .38f, .30f, color, 1);
             Box("Glove", root, .29f, 1.02f, .28f, .24f, Color.white, 2);
             return root;
+        }
+
+        private SpriteRenderer CreateFeedback(string label)
+        {
+            var renderer = new GameObject(label).AddComponent<SpriteRenderer>();
+            renderer.transform.SetParent(transform, false);
+            renderer.transform.localScale = new Vector3(.9f, 1.8f, 1);
+            renderer.sharedMaterial = unlit;
+            renderer.sprite = tile;
+            renderer.sortingOrder = 5;
+            renderer.enabled = false;
+            return renderer;
         }
 
         private void Box(string label, Transform parent, float x, float y,
@@ -91,6 +111,7 @@ namespace FG.Presentation
         {
             Pose(p1, state.P1);
             Pose(p2, state.P2);
+            UpdateContactFeedback(state);
             DrawDebugBoxes(state.P1, p1Character, p1DebugBoxes);
             DrawDebugBoxes(state.P2, p2Character, p2DebugBoxes);
             // Pillarbox exceptionally wide windows instead of cropping heads or showing beyond the walls.
@@ -105,6 +126,78 @@ namespace FG.Presentation
             float x = Mathf.Clamp(midpoint, -Edge + halfWidth, Edge - halfWidth);
             float follow = Mathf.Min(1, Mathf.Max(p1.position.y, p2.position.y) * .4f);
             stageCamera.transform.position = new Vector3(x, 1.35f + follow, -10);
+        }
+
+        private void UpdateContactFeedback(SimulationState state)
+        {
+            for (int i = 0; i < state.EventCount; i++)
+            {
+                SimEvent simEvent = state.GetEvent(i);
+                Color color;
+                switch (simEvent.Type)
+                {
+                    case SimEventType.HitLanded:
+                    case SimEventType.ProjectileHit:
+                        color = new Color(1f, .22f, .18f, .9f);
+                        break;
+                    case SimEventType.HitBlocked:
+                        color = new Color(.2f, .7f, 1f, .9f);
+                        break;
+                    case SimEventType.ThrowSuccess:
+                        color = new Color(1f, .62f, .12f, .95f);
+                        break;
+                    case SimEventType.ThrowTech:
+                    case SimEventType.Clash:
+                        color = new Color(.85f, .35f, 1f, .95f);
+                        break;
+                    default:
+                        continue;
+                }
+
+                if (simEvent.Type == SimEventType.Clash)
+                {
+                    SetFeedback(p1Feedback, ref p1FeedbackStartTick, ref p1FeedbackUntilTick,
+                        state.P1, state.Tick, color);
+                    SetFeedback(p2Feedback, ref p2FeedbackStartTick, ref p2FeedbackUntilTick,
+                        state.P2, state.Tick, color);
+                }
+                else if (simEvent.Target == PlayerId.P1)
+                {
+                    SetFeedback(p1Feedback, ref p1FeedbackStartTick, ref p1FeedbackUntilTick,
+                        state.P1, state.Tick, color);
+                }
+                else
+                {
+                    SetFeedback(p2Feedback, ref p2FeedbackStartTick, ref p2FeedbackUntilTick,
+                        state.P2, state.Tick, color);
+                }
+            }
+
+            UpdateFeedbackPosition(p1Feedback, state.P1, state.Tick,
+                p1FeedbackStartTick, p1FeedbackUntilTick);
+            UpdateFeedbackPosition(p2Feedback, state.P2, state.Tick,
+                p2FeedbackStartTick, p2FeedbackUntilTick);
+        }
+
+        private static void SetFeedback(SpriteRenderer renderer, ref long startTick,
+            ref long untilTick, FighterState fighter, long tick, Color color)
+        {
+            startTick = tick;
+            untilTick = tick + 4;
+            renderer.color = color;
+            UpdateFeedbackPosition(renderer, fighter, tick, startTick, untilTick);
+        }
+
+        private static void UpdateFeedbackPosition(SpriteRenderer renderer,
+            FighterState fighter, long tick, long startTick, long untilTick)
+        {
+            renderer.enabled = tick >= startTick && tick <= untilTick;
+            if (renderer.enabled)
+            {
+                renderer.transform.position = new Vector3(
+                    fighter.PositionX.Raw / (float)Fix.Scale,
+                    fighter.PositionY.Raw / (float)Fix.Scale + 1.1f, 0);
+            }
         }
 
         private static void DrawDebugBoxes(FighterState fighter, CharacterDefinition character, SpriteRenderer[] renderers)

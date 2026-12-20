@@ -360,6 +360,16 @@ namespace FG.Sim
                 ActiveMoveId, HitboxMask, IsAirborne, HitstopRemaining, ActiveMoveStartTick,
                 MoveOutcome, ProjectileSpawned, CombatData);
 
+        internal FighterState WithHealth(int health)
+        {
+            if (health < 0 || health > 100000)
+                throw new ArgumentOutOfRangeException(nameof(health));
+            return new FighterState(PositionX, PositionY, VelocityX, VelocityY, Facing,
+                StateId, StateFrame, JumpAxis, AirDashesUsed, health, StunRemaining,
+                ActiveMoveId, HitboxMask, IsAirborne, HitstopRemaining, ActiveMoveStartTick,
+                MoveOutcome, ProjectileSpawned, CombatData);
+        }
+
         internal FighterState WithHitstopRemaining(int remaining)
         {
             if (remaining < 0 || remaining > 60)

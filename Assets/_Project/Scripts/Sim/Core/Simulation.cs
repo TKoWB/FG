@@ -68,6 +68,10 @@ namespace FG.Sim
             new SimulationState(Tick, p1Input, p2Input, P1, P2, LastContact,
                 _projectiles, ProjectileCount, _events, EventCount);
 
+        internal SimulationState WithFighters(FighterState p1, FighterState p2) =>
+            new SimulationState(Tick, P1Input, P2Input, p1, p2, LastContact,
+                _projectiles, ProjectileCount, _events, EventCount);
+
         internal void CopyProjectilesTo(ProjectileState[] destination)
         {
             if (destination == null || destination.Length < ProjectileCount)
@@ -99,7 +103,7 @@ namespace FG.Sim
 
     public sealed class SimulationSnapshot
     {
-        internal const int CurrentFormatVersion = 1;
+        internal const int CurrentFormatVersion = 2;
         internal bool IsValid;
         internal int FormatVersion;
         internal ulong ConfigurationHash;
@@ -118,6 +122,10 @@ namespace FG.Sim
         internal long P2BufferClock;
         internal bool P1BufferFrozen;
         internal bool P2BufferFrozen;
+        internal bool P1InfiniteHealth;
+        internal bool P2InfiniteHealth;
+        internal bool P1FullInvulnerability;
+        internal bool P2FullInvulnerability;
         internal DashTap P1Tap;
         internal DashTap P2Tap;
         internal readonly ProjectileState[] Projectiles;
@@ -145,6 +153,8 @@ namespace FG.Sim
 
         internal void Capture(SimulationState state, InputHistory p1History, InputHistory p2History,
             InputBuffer p1Buffer, InputBuffer p2Buffer, DashTap p1Tap, DashTap p2Tap,
+            bool p1InfiniteHealth, bool p2InfiniteHealth,
+            bool p1FullInvulnerability, bool p2FullInvulnerability,
             ulong configurationHash)
         {
             Tick = state.Tick;
@@ -165,6 +175,10 @@ namespace FG.Sim
                 out P2BufferClock, out P2BufferFrozen);
             P1Tap = p1Tap;
             P2Tap = p2Tap;
+            P1InfiniteHealth = p1InfiniteHealth;
+            P2InfiniteHealth = p2InfiniteHealth;
+            P1FullInvulnerability = p1FullInvulnerability;
+            P2FullInvulnerability = p2FullInvulnerability;
             ConfigurationHash = configurationHash;
             FormatVersion = CurrentFormatVersion;
             IsValid = true;
@@ -190,6 +204,10 @@ namespace FG.Sim
             P2BufferFrozen = source.P2BufferFrozen;
             P1Tap = source.P1Tap;
             P2Tap = source.P2Tap;
+            P1InfiniteHealth = source.P1InfiniteHealth;
+            P2InfiniteHealth = source.P2InfiniteHealth;
+            P1FullInvulnerability = source.P1FullInvulnerability;
+            P2FullInvulnerability = source.P2FullInvulnerability;
             ConfigurationHash = source.ConfigurationHash;
             FormatVersion = source.FormatVersion;
             Array.Copy(source.Projectiles, Projectiles, Projectiles.Length);
@@ -238,6 +256,10 @@ namespace FG.Sim
         private readonly SimulationSnapshot[] _rollbackFrames;
         private readonly ulong _configurationHash;
         private int _currentRollbackIndex;
+        private bool _p1InfiniteHealth;
+        private bool _p2InfiniteHealth;
+        private bool _p1FullInvulnerability;
+        private bool _p2FullInvulnerability;
 
         public MobilitySettings GetMobilitySettings(PlayerId player) => player switch
         {
@@ -371,12 +393,60 @@ namespace FG.Sim
                 0
             );
             _rollbackFrames[0].Capture(_state, _p1History, _p2History,
-                _p1Buffer, _p2Buffer, _p1Tap, _p2Tap, _configurationHash);
+                _p1Buffer, _p2Buffer, _p1Tap, _p2Tap,
+                _p1InfiniteHealth, _p2InfiniteHealth,
+                _p1FullInvulnerability, _p2FullInvulnerability, _configurationHash);
             _state = _rollbackFrames[0].ToState();
         }
 
         public SimulationSnapshot CreateSnapshot() =>
             new SimulationSnapshot(HistoryCapacity);
+
+        public bool IsInfiniteHealthEnabled(PlayerId player) =>
+            player == PlayerId.P1 ? _p1InfiniteHealth
+                : player == PlayerId.P2 ? _p2InfiniteHealth
+                : throw new ArgumentOutOfRangeException(nameof(player));
+
+        public bool IsFullInvulnerabilityEnabled(PlayerId player) =>
+            player == PlayerId.P1 ? _p1FullInvulnerability
+                : player == PlayerId.P2 ? _p2FullInvulnerability
+                : throw new ArgumentOutOfRangeException(nameof(player));
+
+        public void SetInfiniteHealth(PlayerId player, bool enabled)
+        {
+            bool current = IsInfiniteHealthEnabled(player);
+            if (current == enabled)
+                return;
+
+            if (player == PlayerId.P1)
+                _p1InfiniteHealth = enabled;
+            else
+                _p2InfiniteHealth = enabled;
+
+            if (enabled)
+            {
+                FighterState p1 = _state.P1;
+                FighterState p2 = _state.P2;
+                if (player == PlayerId.P1)
+                    p1 = p1.WithHealth(_p1Character.MaxHealth);
+                else
+                    p2 = p2.WithHealth(_p2Character.MaxHealth);
+                _state = _state.WithFighters(p1, p2);
+            }
+            CaptureCurrentFrame();
+        }
+
+        public void SetFullInvulnerability(PlayerId player, bool enabled)
+        {
+            bool current = IsFullInvulnerabilityEnabled(player);
+            if (current == enabled)
+                return;
+            if (player == PlayerId.P1)
+                _p1FullInvulnerability = enabled;
+            else
+                _p2FullInvulnerability = enabled;
+            CaptureCurrentFrame();
+        }
 
         public void SaveState(SimulationSnapshot destination)
         {
@@ -384,7 +454,9 @@ namespace FG.Sim
                 throw new ArgumentNullException(nameof(destination));
 
             destination.Capture(_state, _p1History, _p2History,
-                _p1Buffer, _p2Buffer, _p1Tap, _p2Tap, _configurationHash);
+                _p1Buffer, _p2Buffer, _p1Tap, _p2Tap,
+                _p1InfiniteHealth, _p2InfiniteHealth,
+                _p1FullInvulnerability, _p2FullInvulnerability, _configurationHash);
         }
 
         public void LoadState(SimulationSnapshot snapshot)
@@ -398,6 +470,10 @@ namespace FG.Sim
             destination.CopyFrom(snapshot);
             destination.Restore(_p1History, _p2History, _p1Buffer, _p2Buffer,
                 out _p1Tap, out _p2Tap);
+            _p1InfiniteHealth = destination.P1InfiniteHealth;
+            _p2InfiniteHealth = destination.P2InfiniteHealth;
+            _p1FullInvulnerability = destination.P1FullInvulnerability;
+            _p2FullInvulnerability = destination.P2FullInvulnerability;
             _currentRollbackIndex = index;
             _state = destination.ToState();
         }
@@ -415,12 +491,63 @@ namespace FG.Sim
 
             snapshot.Restore(_p1History, _p2History, _p1Buffer, _p2Buffer,
                 out _p1Tap, out _p2Tap);
+            _p1InfiniteHealth = snapshot.P1InfiniteHealth;
+            _p2InfiniteHealth = snapshot.P2InfiniteHealth;
+            _p1FullInvulnerability = snapshot.P1FullInvulnerability;
+            _p2FullInvulnerability = snapshot.P2FullInvulnerability;
             _currentRollbackIndex = index;
             _state = snapshot.ToState();
             for (int i = 0; i < _rollbackFrames.Length; i++)
                 if (_rollbackFrames[i].Tick > tick)
                     _rollbackFrames[i].IsValid = false;
             return true;
+        }
+
+        public void Reset(Fix p1PositionX, Fix p2PositionX)
+        {
+            ValidateResetPositions(p1PositionX, p2PositionX);
+            _p1History.Clear();
+            _p2History.Clear();
+            _p1Buffer.Reset();
+            _p2Buffer.Reset();
+            _p1Tap = _p2Tap = default;
+            for (int i = 0; i < _rollbackFrames.Length; i++)
+                _rollbackFrames[i].IsValid = false;
+
+            Facing p1Facing = p1PositionX < p2PositionX ? Facing.Right : Facing.Left;
+            Facing p2Facing = p1Facing == Facing.Right ? Facing.Left : Facing.Right;
+            SimulationSnapshot initial = _rollbackFrames[0];
+            _currentRollbackIndex = 0;
+            _state = new SimulationState(0, InputFrame.Neutral, InputFrame.Neutral,
+                FighterState.Spawn(p1PositionX, p1Facing, _p1Character.MaxHealth),
+                FighterState.Spawn(p2PositionX, p2Facing, _p2Character.MaxHealth),
+                default, initial.Projectiles, 0, initial.Events, 0);
+            CaptureCurrentFrame();
+            _state = initial.ToState();
+        }
+
+        private void ValidateResetPositions(Fix p1PositionX, Fix p2PositionX)
+        {
+            int p1Edge = TrainingStage.HalfWidth - (_p1Character.Pushbox.Width + 1) / 2;
+            int p2Edge = TrainingStage.HalfWidth - (_p2Character.Pushbox.Width + 1) / 2;
+            if (Math.Abs((long)p1PositionX.Raw) > p1Edge ||
+                Math.Abs((long)p2PositionX.Raw) > p2Edge)
+                throw new ArgumentOutOfRangeException(nameof(p1PositionX),
+                    "Reset positions must keep both pushboxes inside the stage walls.");
+
+            long separation = Math.Abs((long)p1PositionX.Raw - p2PositionX.Raw);
+            int minimumSeparation = (_p1Character.Pushbox.Width + _p2Character.Pushbox.Width + 1) / 2;
+            if (separation < minimumSeparation || separation > TrainingStage.MaxDistance)
+                throw new ArgumentOutOfRangeException(nameof(p2PositionX),
+                    "Reset positions must be separated without overlap and within MaxDistance.");
+        }
+
+        private void CaptureCurrentFrame()
+        {
+            _rollbackFrames[_currentRollbackIndex].Capture(_state,
+                _p1History, _p2History, _p1Buffer, _p2Buffer, _p1Tap, _p2Tap,
+                _p1InfiniteHealth, _p2InfiniteHealth,
+                _p1FullInvulnerability, _p2FullInvulnerability, _configurationHash);
         }
 
         private void ValidateSnapshot(SimulationSnapshot snapshot)
@@ -721,7 +848,9 @@ namespace FG.Sim
                 eventCount
             );
             frame.Capture(nextState, _p1History, _p2History,
-                _p1Buffer, _p2Buffer, _p1Tap, _p2Tap, _configurationHash);
+                _p1Buffer, _p2Buffer, _p1Tap, _p2Tap,
+                _p1InfiniteHealth, _p2InfiniteHealth,
+                _p1FullInvulnerability, _p2FullInvulnerability, _configurationHash);
             _currentRollbackIndex = frameIndex;
             _state = frame.ToState();
         }
@@ -783,7 +912,8 @@ namespace FG.Sim
                 bool overlaps = false;
                 if (contact.Type == ContactType.None &&
                     CanHitTarget(defender, move, defenderCharacter.ComboRules) &&
-                    !IsInvulnerable(defender, defenderCharacter, move.Type, projectile: true))
+                    !IsInvulnerable(Opponent(projectile.Owner), defender,
+                        defenderCharacter, move.Type, projectile: true))
                 {
                     for (int hurt = 0; hurt < defenderCharacter.HurtboxCount; hurt++)
                     {
@@ -865,9 +995,11 @@ namespace FG.Sim
             throw new InvalidOperationException($"Projectile move '{move.Key}' has no hitbox {hitIndex}.");
         }
 
-        private static bool IsInvulnerable(FighterState fighter, CharacterDefinition character,
-            MoveType incomingType, bool projectile)
+        private bool IsInvulnerable(PlayerId defenderPlayer, FighterState fighter,
+            CharacterDefinition character, MoveType incomingType, bool projectile)
         {
+            if (IsFullInvulnerabilityEnabled(defenderPlayer))
+                return true;
             if (incomingType == MoveType.Throw &&
                 fighter.StateId == FighterStateId.Wakeup &&
                 fighter.StateFrame < character.ComboRules.WakeupThrowInvulnerabilityTicks)
@@ -970,10 +1102,10 @@ namespace FG.Sim
                 return clashContact;
 
             bool p1Contact = TryGetContact(tick, p1, p2, inputP2, _p1Character, _p2Character,
-                _p2History, out MoveDefinition p1Move, out MoveHitbox p1Hitbox,
+                _p2History, PlayerId.P2, out MoveDefinition p1Move, out MoveHitbox p1Hitbox,
                 out ContactType p1Type, out bool p1Blocked);
             bool p2Contact = TryGetContact(tick, p2, p1, inputP1, _p2Character, _p1Character,
-                _p1History, out MoveDefinition p2Move, out MoveHitbox p2Hitbox,
+                _p1History, PlayerId.P1, out MoveDefinition p2Move, out MoveHitbox p2Hitbox,
                 out ContactType p2Type, out bool p2Blocked);
 
             if (!p1Contact && !p2Contact)
@@ -1058,7 +1190,7 @@ namespace FG.Sim
                 p2Blocked, p1, _p1Character);
         }
 
-        private static FighterState ApplyIncomingContact(FighterState defender, MoveDefinition move, bool blocked,
+        private FighterState ApplyIncomingContact(FighterState defender, MoveDefinition move, bool blocked,
             ContactType contactType, PlayerId attacker, Facing attackerFacing, CharacterDefinition defenderCharacter)
         {
             if (blocked)
@@ -1114,7 +1246,10 @@ namespace FG.Sim
             int pushbackRaw = move.PushbackHit;
             FighterState next = defender.ApplyContact(damage, stun,
                 contactType == ContactType.Throw ? FighterStateId.Thrown : FighterStateId.Hitstun,
-                Fix.FromRaw(pushbackRaw), move.Hitstop).WithCombatData(nextCombat);
+                Fix.FromRaw(pushbackRaw), move.Hitstop);
+            if (IsInfiniteHealthEnabled(Opponent(attacker)))
+                next = next.WithHealth(defenderCharacter.MaxHealth);
+            next = next.WithCombatData(nextCombat);
 
             if (move.HasLaunch)
             {
@@ -1189,7 +1324,7 @@ namespace FG.Sim
 
         private bool TryGetContact(long tick, FighterState attacker, FighterState defender, InputFrame defenderInput,
             CharacterDefinition attackerCharacter, CharacterDefinition defenderCharacter,
-            InputHistory defenderHistory, out MoveDefinition move, out MoveHitbox hitbox,
+            InputHistory defenderHistory, PlayerId defenderPlayer, out MoveDefinition move, out MoveHitbox hitbox,
             out ContactType contactType, out bool blocked)
         {
             move = null;
@@ -1226,7 +1361,7 @@ namespace FG.Sim
                     if (!overlaps)
                         continue;
 
-                    if (IsInvulnerable(defender, defenderCharacter,
+                    if (IsInvulnerable(defenderPlayer, defender, defenderCharacter,
                             isThrow ? MoveType.Throw : activeMove.Type, projectile: false))
                         continue;
                     if (isThrow && HasThrowTechInput(defenderHistory, tick, activeMove.ThrowTechWindowTicks))
@@ -1562,9 +1697,7 @@ namespace FG.Sim
             _state = _state.WithInputs(InputFrame.Neutral, InputFrame.Neutral);
             for (int i = 0; i < _rollbackFrames.Length; i++)
                 _rollbackFrames[i].IsValid = false;
-            _rollbackFrames[_currentRollbackIndex].Capture(_state,
-                _p1History, _p2History, _p1Buffer, _p2Buffer,
-                _p1Tap, _p2Tap, _configurationHash);
+            CaptureCurrentFrame();
         }
 
         // =========================================
@@ -1581,7 +1714,9 @@ namespace FG.Sim
                 _p2Buffer,
                 _p1Movement,
                 _p2Movement, _p1Air, _p2Air, _p1Tap, _p2Tap,
-                _p1Character, _p2Character
+                _p1Character, _p2Character,
+                _p1InfiniteHealth, _p2InfiniteHealth,
+                _p1FullInvulnerability, _p2FullInvulnerability
             );
         }
     }

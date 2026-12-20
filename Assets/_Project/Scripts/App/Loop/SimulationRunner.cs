@@ -92,6 +92,10 @@ namespace FG.App
         [SerializeField]
         private bool showP2Fighter = true;
 
+        [Header("Training Controls")]
+        [SerializeField]
+        private TrainingPlayerTarget protectionTarget = TrainingPlayerTarget.P2;
+
         private Vector2 _overlayScrollPosition;
 
         private readonly StringBuilder _overlayBuilder =
@@ -114,8 +118,14 @@ namespace FG.App
         // =========================================
 
         private KeyboardInputReader _p1Reader;
+        private readonly TrainingDummyInputProvider _dummyInputProvider =
+            new TrainingDummyInputProvider();
 
         private Simulation _simulation;
+        private CharacterDefinition _activeCharacter;
+        private string _builtInPackRoot;
+        private string _userPackRoot;
+        private string _trainingStatus = "Ready";
         [SerializeField] private Camera stageCamera;
         [SerializeField] private Material stageMaterial;
         private FG.Presentation.TrainingStageView _stageView;
@@ -278,40 +288,29 @@ namespace FG.App
             _hasTimestamp = false;
 
             // Built-in and user packs use the same validated loader.
-            string builtInRoot = Path.Combine(Application.streamingAssetsPath, "Characters");
-            string userRoot = Path.Combine(Application.persistentDataPath, "Characters");
+            _builtInPackRoot = Path.Combine(Application.streamingAssetsPath, "Characters");
+            _userPackRoot = Path.Combine(Application.persistentDataPath, "Characters");
             try
             {
-                Directory.CreateDirectory(userRoot);
+                Directory.CreateDirectory(_userPackRoot);
             }
             catch (IOException exception)
             {
-                Debug.LogWarning($"[CharacterPack] Cannot create the user pack folder '{userRoot}': {exception.Message}");
-                userRoot = null;
+                Debug.LogWarning($"[CharacterPack] Cannot create the user pack folder '{_userPackRoot}': {exception.Message}");
+                _userPackRoot = null;
             }
             catch (UnauthorizedAccessException exception)
             {
-                Debug.LogWarning($"[CharacterPack] Cannot create the user pack folder '{userRoot}': {exception.Message}");
-                userRoot = null;
+                Debug.LogWarning($"[CharacterPack] Cannot create the user pack folder '{_userPackRoot}': {exception.Message}");
+                _userPackRoot = null;
             }
-            PackScanResult packScan = userRoot == null
-                ? CharacterPackLoader.Scan(builtInRoot)
-                : CharacterPackLoader.Scan(builtInRoot, userRoot);
-            for (int i = 0; i < packScan.Diagnostics.Count; i++)
-                Debug.LogWarning($"[CharacterPack] {packScan.Diagnostics[i]}");
+            PackScanResult packScan = ScanCharacterPacks();
+            LogPackDiagnostics(packScan);
 
-            CharacterDefinition selectedCharacter = null;
-            for (int i = 0; i < packScan.Packs.Count; i++)
-            {
-                if (string.Equals(packScan.Packs[i].Id, "training", System.StringComparison.Ordinal))
-                {
-                    selectedCharacter = packScan.Packs[i];
-                    break;
-                }
-            }
-            if (selectedCharacter == null && packScan.Packs.Count > 0)
-                selectedCharacter = packScan.Packs[0];
-            if (selectedCharacter == null)
+            _activeCharacter = FindCharacter(packScan, "training");
+            if (_activeCharacter == null && packScan.Packs.Count > 0)
+                _activeCharacter = packScan.Packs[0];
+            if (_activeCharacter == null)
             {
                 Debug.LogError("[SimulationRunner] No valid character pack was found; simulation startup was stopped.");
                 enabled = false;
@@ -319,8 +318,10 @@ namespace FG.App
             }
 
             _simulation = new Simulation(
-                p1Character: selectedCharacter,
-                p2Character: selectedCharacter);
+                p1Character: _activeCharacter,
+                p2Character: _activeCharacter);
+            _dummyInputProvider.Reset();
+            _trainingStatus = $"Loaded pack '{_activeCharacter.Id}'.";
             if (stageCamera != null && _stageView == null)
             {
                 var stage = new GameObject("Training Stage");
@@ -380,8 +381,11 @@ namespace FG.App
 
         private void Update()
         {
-            if (UnityEngine.InputSystem.Keyboard.current?.tabKey.wasPressedThisFrame == true)
+            UnityEngine.InputSystem.Keyboard keyboard = UnityEngine.InputSystem.Keyboard.current;
+            if (keyboard?.tabKey.wasPressedThisFrame == true ||
+                keyboard?.f7Key.wasPressedThisFrame == true)
                 _overlayHidden = !_overlayHidden;
+            HandleTrainingHotkeys(keyboard);
 
             _lastSteps = 0;
 
@@ -477,9 +481,10 @@ namespace FG.App
             InputFrame p1Input =
                 _p1Reader.Sample(inputCutoff);
 
-            // P2 hiện tại vẫn là Dummy Neutral.
-            InputFrame p2Input =
-                InputFrame.Neutral;
+            InputFrame p2Input = _dummyInputProvider.Sample(
+                _simulation.State,
+                _simulation.GetCharacter(PlayerId.P1),
+                _simulation.GetCharacter(PlayerId.P2));
 
             // =====================================
             // 3. SIMULATION
@@ -569,6 +574,211 @@ namespace FG.App
             _lastSteps = 0;
 
             RefreshInputCapture();
+        }
+
+        private void HandleTrainingHotkeys(UnityEngine.InputSystem.Keyboard keyboard)
+        {
+            if (keyboard == null || !_focused || _paused || _simulation == null)
+                return;
+
+            if (keyboard.f1Key.wasPressedThisFrame)
+            {
+                TrainingDummyMode mode = _dummyInputProvider.CycleMode();
+                _trainingStatus = $"Dummy mode: {mode}.";
+            }
+            else if (keyboard.f2Key.wasPressedThisFrame)
+            {
+                ToggleProtection(infiniteHealth: true);
+            }
+            else if (keyboard.f3Key.wasPressedThisFrame)
+            {
+                ToggleProtection(infiniteHealth: false);
+            }
+            else if (keyboard.f4Key.wasPressedThisFrame)
+            {
+                ResetTrainingStage(ResetPlacement.Center);
+            }
+            else if (keyboard.f5Key.wasPressedThisFrame)
+            {
+                ResetTrainingStage(ResetPlacement.LeftCorner);
+            }
+            else if (keyboard.f6Key.wasPressedThisFrame)
+            {
+                ResetTrainingStage(ResetPlacement.RightCorner);
+            }
+            else if (keyboard.f8Key.wasPressedThisFrame)
+            {
+                ReloadActiveCharacterPack();
+            }
+        }
+
+        private void ToggleProtection(bool infiniteHealth)
+        {
+            bool enable = !AreAllTargetsProtected(infiniteHealth);
+            if (protectionTarget == TrainingPlayerTarget.P1 ||
+                protectionTarget == TrainingPlayerTarget.Both)
+            {
+                SetProtection(PlayerId.P1, infiniteHealth, enable);
+            }
+            if (protectionTarget == TrainingPlayerTarget.P2 ||
+                protectionTarget == TrainingPlayerTarget.Both)
+            {
+                SetProtection(PlayerId.P2, infiniteHealth, enable);
+            }
+            string protection = infiniteHealth ? "Infinite HP" : "Full invulnerability";
+            _trainingStatus = $"{protection} {(enable ? "enabled" : "disabled")} for {protectionTarget}.";
+        }
+
+        private bool AreAllTargetsProtected(bool infiniteHealth)
+        {
+            bool p1 = infiniteHealth
+                ? _simulation.IsInfiniteHealthEnabled(PlayerId.P1)
+                : _simulation.IsFullInvulnerabilityEnabled(PlayerId.P1);
+            bool p2 = infiniteHealth
+                ? _simulation.IsInfiniteHealthEnabled(PlayerId.P2)
+                : _simulation.IsFullInvulnerabilityEnabled(PlayerId.P2);
+            switch (protectionTarget)
+            {
+                case TrainingPlayerTarget.P1: return p1;
+                case TrainingPlayerTarget.Both: return p1 && p2;
+                default: return p2;
+            }
+        }
+
+        private void SetProtection(PlayerId player, bool infiniteHealth, bool enabled)
+        {
+            if (infiniteHealth)
+                _simulation.SetInfiniteHealth(player, enabled);
+            else
+                _simulation.SetFullInvulnerability(player, enabled);
+        }
+
+        private void ResetTrainingStage(ResetPlacement placement)
+        {
+            if (_simulation == null)
+                return;
+
+            int minimumSpacing = Mathf.Max(4000, _activeCharacter.Pushbox.Width + 1);
+            int spacing = Mathf.Min(TrainingStage.MaxDistance, minimumSpacing);
+            int edge = TrainingStage.HalfWidth - (_activeCharacter.Pushbox.Width + 1) / 2;
+            int p1X;
+            int p2X;
+            switch (placement)
+            {
+                case ResetPlacement.LeftCorner:
+                    p1X = -edge;
+                    p2X = p1X + spacing;
+                    break;
+                case ResetPlacement.RightCorner:
+                    p1X = edge;
+                    p2X = p1X - spacing;
+                    break;
+                default:
+                    p1X = -(spacing / 2);
+                    p2X = p1X + spacing;
+                    break;
+            }
+
+            _p1Reader?.Suspend();
+            _simulation.Reset(Fix.FromRaw(p1X), Fix.FromRaw(p2X));
+            _dummyInputProvider.Reset();
+            ResetClockAndStatistics();
+            if (_focused && !_paused)
+                _p1Reader?.Resume();
+            _trainingStatus = $"Stage reset: {placement}.";
+        }
+
+        private void ResetClockAndStatistics()
+        {
+            _clock = new TickAccumulator(Stopwatch.Frequency);
+            _previousTimestamp = 0;
+            _hasTimestamp = false;
+            _lastSteps = 0;
+            _activeElapsed = 0;
+            _updateCount = 0;
+            _clampedFrames = 0;
+            _reportPrinted = false;
+        }
+
+        private void ReloadActiveCharacterPack()
+        {
+            if (_activeCharacter == null || _simulation == null)
+                return;
+
+            PackScanResult packScan = ScanCharacterPacks();
+            LogPackDiagnostics(packScan);
+            CharacterDefinition candidate = FindCharacter(packScan, _activeCharacter.Id);
+            if (candidate == null)
+            {
+                _trainingStatus = $"Reload failed: pack '{_activeCharacter.Id}' is missing or invalid; current pack kept.";
+                Debug.LogWarning($"[CharacterPack] {_trainingStatus}");
+                return;
+            }
+            if (candidate.DefinitionHash == _activeCharacter.DefinitionHash)
+            {
+                _trainingStatus = $"Pack '{_activeCharacter.Id}' is unchanged.";
+                return;
+            }
+
+            Simulation replacement;
+            try
+            {
+                replacement = new Simulation(p1Character: candidate, p2Character: candidate);
+                replacement.SetInfiniteHealth(PlayerId.P1, _simulation.IsInfiniteHealthEnabled(PlayerId.P1));
+                replacement.SetInfiniteHealth(PlayerId.P2, _simulation.IsInfiniteHealthEnabled(PlayerId.P2));
+                replacement.SetFullInvulnerability(PlayerId.P1, _simulation.IsFullInvulnerabilityEnabled(PlayerId.P1));
+                replacement.SetFullInvulnerability(PlayerId.P2, _simulation.IsFullInvulnerabilityEnabled(PlayerId.P2));
+            }
+            catch (ArgumentException exception)
+            {
+                _trainingStatus = $"Reload failed: {exception.Message}; current pack kept.";
+                Debug.LogWarning($"[CharacterPack] {_trainingStatus}");
+                return;
+            }
+            catch (InvalidOperationException exception)
+            {
+                _trainingStatus = $"Reload failed: {exception.Message}; current pack kept.";
+                Debug.LogWarning($"[CharacterPack] {_trainingStatus}");
+                return;
+            }
+
+            _p1Reader?.Suspend();
+            _activeCharacter = candidate;
+            _simulation = replacement;
+            _dummyInputProvider.Reset();
+            ResetClockAndStatistics();
+            if (_focused && !_paused)
+                _p1Reader?.Resume();
+            _trainingStatus = $"Reloaded pack '{_activeCharacter.Id}'; stage reset to center.";
+            Debug.Log($"[CharacterPack] {_trainingStatus}");
+        }
+
+        private PackScanResult ScanCharacterPacks() =>
+            _userPackRoot == null
+                ? CharacterPackLoader.Scan(_builtInPackRoot)
+                : CharacterPackLoader.Scan(_builtInPackRoot, _userPackRoot);
+
+        private static CharacterDefinition FindCharacter(PackScanResult packScan, string id)
+        {
+            for (int i = 0; i < packScan.Packs.Count; i++)
+            {
+                if (string.Equals(packScan.Packs[i].Id, id, StringComparison.Ordinal))
+                    return packScan.Packs[i];
+            }
+            return null;
+        }
+
+        private static void LogPackDiagnostics(PackScanResult packScan)
+        {
+            for (int i = 0; i < packScan.Diagnostics.Count; i++)
+                Debug.LogWarning($"[CharacterPack] {packScan.Diagnostics[i]}");
+        }
+
+        private enum ResetPlacement : byte
+        {
+            Center,
+            LeftCorner,
+            RightCorner
         }
 
         // =========================================
@@ -963,11 +1173,26 @@ namespace FG.App
         private void BuildClockOverlay(
             StringBuilder builder)
         {
-            builder.AppendLine("FIGHTING TRAINING - M3   [Tab: overlay]");
+            builder.AppendLine("FIGHTING TRAINING - M6");
 
             builder.AppendLine(
                 "-------------------------"
             );
+
+            builder.AppendLine("F1 dummy | F2 Infinite HP | F3 Invulnerable");
+            builder.AppendLine("F4 center | F5 left corner | F6 right corner | F8 reload pack");
+            builder.AppendLine($"F7/Tab overlay | Dummy: {_dummyInputProvider.Mode} | Target: {protectionTarget}");
+            if (_simulation != null)
+            {
+                builder.AppendLine(
+                    $"P1: Infinite HP={_simulation.IsInfiniteHealthEnabled(PlayerId.P1)} | " +
+                    $"Invulnerable={_simulation.IsFullInvulnerabilityEnabled(PlayerId.P1)}");
+                builder.AppendLine(
+                    $"P2: Infinite HP={_simulation.IsInfiniteHealthEnabled(PlayerId.P2)} | " +
+                    $"Invulnerable={_simulation.IsFullInvulnerabilityEnabled(PlayerId.P2)}");
+            }
+            builder.AppendLine($"Training status: {_trainingStatus}");
+            builder.AppendLine();
 
             builder.AppendLine(
                 $"Simulation target: " +
@@ -1328,6 +1553,9 @@ namespace FG.App
 
             CharacterDefinition character = _simulation.GetCharacter(player);
             builder.AppendLine($"HP: {fighter.Health}/{character.MaxHealth}");
+            builder.AppendLine(
+                $"Protection: Infinite HP={_simulation.IsInfiniteHealthEnabled(player)} | " +
+                $"Full invulnerability={_simulation.IsFullInvulnerabilityEnabled(player)}");
             FighterCombatData combat = fighter.CombatData;
             builder.AppendLine($"Combo taken: {(combat.ComboActive ? "active" : "ended")} | " +
                 $"{combat.ComboHitCount} hits | {combat.ComboDamage} damage");

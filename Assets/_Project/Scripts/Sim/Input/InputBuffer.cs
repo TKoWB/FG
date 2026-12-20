@@ -479,6 +479,13 @@ namespace FG.Sim
             // Clock thuộc timeline của fighter.
         }
 
+        public void Reset()
+        {
+            Clear();
+            _clock = 0;
+            _frozen = false;
+        }
+
         internal void CopyStateTo(
             BufferedInput[] slots,
             bool[] occupied,
