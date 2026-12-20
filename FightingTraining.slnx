@@ -1,7 +1,11 @@
 ﻿<Solution>
+  <Project Path="FG.Presentation.csproj" />
   <Project Path="FG.App.csproj" />
   <Project Path="FG.Sim.csproj" />
   <Project Path="FG.Sim.Tests.csproj" />
+  <Project Path="FG.Data.Tests.csproj" />
   <Project Path="Unity.2D.Welcome.csproj" />
   <Project Path="FG.App.Tests.csproj" />
+  <Project Path="FG.Data.csproj" />
+  <Project Path="FG.Stage.Tests.csproj" />
 </Solution>

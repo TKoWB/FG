@@ -359,8 +359,7 @@ namespace FG.Sim.Tests
                 sim.State.P1Facing
             );
 
-            // Step thông thường sử dụng Facing
-            // hiện tại của Simulation.
+            // Normal steps recompute facing from the common start positions.
             sim.Step(
                 right,
                 InputFrame.Neutral
@@ -375,7 +374,7 @@ namespace FG.Sim.Tests
             );
 
             Assert.AreEqual(
-                NumpadDirection.Back,
+                NumpadDirection.Forward,
                 third.Direction
             );
         }

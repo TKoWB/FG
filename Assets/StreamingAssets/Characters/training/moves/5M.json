@@ -1,0 +1,28 @@
+{
+  "id": "5M",
+  "name": "Straight",
+  "slot": "5M",
+  "frames": { "startup": 8, "active": 3, "recovery": 13 },
+  "properties": {
+    "damage": 90,
+    "hitstun": 18,
+    "blockstun": 13,
+    "hitstop": 8,
+    "blockstop": 5,
+    "pushbackHit": 180,
+    "pushbackBlock": 120
+  },
+  "cancels": [
+    { "frameStart": 8, "frameEnd": 10, "on": ["hit"], "targetSlots": ["5H"] }
+  ],
+  "hitboxes": [
+    {
+      "frameStart": 8,
+      "frameEnd": 10,
+      "rect": { "x": 250, "y": 550, "width": 1350, "height": 700 },
+      "priority": 20,
+      "guard": "Mid",
+      "hitIndex": 0
+    }
+  ]
+}

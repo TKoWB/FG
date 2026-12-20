@@ -1,6 +1,9 @@
 
+using System;
 using UnityEngine;
 using FG.Sim;
+using FG.Data;
+using System.IO;
 using System.Text;
 
 using Stopwatch = System.Diagnostics.Stopwatch;
@@ -41,6 +44,14 @@ namespace FG.App
 
         [Header("Input History Debug")]
 
+        [Header("Input Buffer Debug")]
+
+        [SerializeField]
+        private bool showInputBufferOverlay = true;
+
+        [SerializeField]
+        private bool showP2InputBuffer = false;
+
         [Header("Determinism Debug")]
         [SerializeField]
         private bool showStateChecksum = true;
@@ -54,14 +65,6 @@ namespace FG.App
         [SerializeField]
         [Range(1, InputHistory.DefaultCapacity)]
         private int historyDisplayFrames = 12;
-
-        [Header("Temporary Facing - M1")]
-
-        [SerializeField]
-        private Facing debugP1Facing = Facing.Right;
-
-        [SerializeField]
-        private Facing debugP2Facing = Facing.Left;
 
         [Header("Debug Overlay Layout")]
 
@@ -80,6 +83,14 @@ namespace FG.App
         [SerializeField]
         [Min(100)]
         private float overlayMinWidth = 300f;
+
+        [Header("Fighter Debug")]
+
+        [SerializeField]
+        private bool showFighterOverlay = true;
+
+        [SerializeField]
+        private bool showP2Fighter = true;
 
         private Vector2 _overlayScrollPosition;
 
@@ -105,6 +116,16 @@ namespace FG.App
         private KeyboardInputReader _p1Reader;
 
         private Simulation _simulation;
+        [SerializeField] private Camera stageCamera;
+        [SerializeField] private Material stageMaterial;
+        private FG.Presentation.TrainingStageView _stageView;
+        private bool _overlayHidden;
+
+        private void LateUpdate()
+        {
+            if (_stageView != null && _simulation != null)
+                _stageView.Draw(_simulation.State, _simulation.GetCharacter(PlayerId.P1), _simulation.GetCharacter(PlayerId.P2));
+        }
 
         private int _observedInputOverflows;
         
@@ -148,7 +169,19 @@ namespace FG.App
         public long ClampedFrames => _clampedFrames;
 
         
+        public bool TryGetFighterState(
+            PlayerId player,
+            out FighterState fighter)
+        {
+            fighter = default;
 
+            if (_simulation == null)
+                return false;
+
+            fighter = _simulation.GetFighter(player);
+
+            return true;
+        }
         
         public long CurrentTick =>
             _simulation != null
@@ -244,11 +277,59 @@ namespace FG.App
             _paused = false;
             _hasTimestamp = false;
 
-            // Deterministic simulation.
+            // Built-in and user packs use the same validated loader.
+            string builtInRoot = Path.Combine(Application.streamingAssetsPath, "Characters");
+            string userRoot = Path.Combine(Application.persistentDataPath, "Characters");
+            try
+            {
+                Directory.CreateDirectory(userRoot);
+            }
+            catch (IOException exception)
+            {
+                Debug.LogWarning($"[CharacterPack] Cannot create the user pack folder '{userRoot}': {exception.Message}");
+                userRoot = null;
+            }
+            catch (UnauthorizedAccessException exception)
+            {
+                Debug.LogWarning($"[CharacterPack] Cannot create the user pack folder '{userRoot}': {exception.Message}");
+                userRoot = null;
+            }
+            PackScanResult packScan = userRoot == null
+                ? CharacterPackLoader.Scan(builtInRoot)
+                : CharacterPackLoader.Scan(builtInRoot, userRoot);
+            for (int i = 0; i < packScan.Diagnostics.Count; i++)
+                Debug.LogWarning($"[CharacterPack] {packScan.Diagnostics[i]}");
+
+            CharacterDefinition selectedCharacter = null;
+            for (int i = 0; i < packScan.Packs.Count; i++)
+            {
+                if (string.Equals(packScan.Packs[i].Id, "training", System.StringComparison.Ordinal))
+                {
+                    selectedCharacter = packScan.Packs[i];
+                    break;
+                }
+            }
+            if (selectedCharacter == null && packScan.Packs.Count > 0)
+                selectedCharacter = packScan.Packs[0];
+            if (selectedCharacter == null)
+            {
+                Debug.LogError("[SimulationRunner] No valid character pack was found; simulation startup was stopped.");
+                enabled = false;
+                return;
+            }
+
             _simulation = new Simulation(
-                debugP1Facing,
-                debugP2Facing
-            );
+                p1Character: selectedCharacter,
+                p2Character: selectedCharacter);
+            if (stageCamera != null && _stageView == null)
+            {
+                var stage = new GameObject("Training Stage");
+                stage.transform.SetParent(transform, false);
+                _stageView = stage.AddComponent<FG.Presentation.TrainingStageView>();
+                _stageView.Initialize(stageCamera, stageMaterial);
+            }
+
+            if (_stageView != null) _stageView.gameObject.SetActive(true);
 
             // Input reader.
             _p1Reader = new KeyboardInputReader();
@@ -299,6 +380,9 @@ namespace FG.App
 
         private void Update()
         {
+            if (UnityEngine.InputSystem.Keyboard.current?.tabKey.wasPressedThisFrame == true)
+                _overlayHidden = !_overlayHidden;
+
             _lastSteps = 0;
 
             if (!_focused || _paused)
@@ -368,6 +452,7 @@ namespace FG.App
 
 
         
+        
         private void StepOneTick(double inputCutoff)
         {
             // =====================================
@@ -382,8 +467,6 @@ namespace FG.App
                 _observedInputOverflows =
                     overflowCount;
 
-                // Không nối motion command cũ
-                // với input mới sau khi queue bị reset.
                 _simulation.ClearInputHistory();
             }
 
@@ -394,27 +477,18 @@ namespace FG.App
             InputFrame p1Input =
                 _p1Reader.Sample(inputCutoff);
 
+            // P2 hiện tại vẫn là Dummy Neutral.
             InputFrame p2Input =
                 InputFrame.Neutral;
 
             // =====================================
-            // 3. EXECUTE SIMULATION STEP
+            // 3. SIMULATION
             // =====================================
 
-            // M1: Facing tạm thời lấy từ Inspector.
-            _simulation.StepWithFacing(
+            _simulation.Step(
                 p1Input,
-                p2Input,
-                debugP1Facing,
-                debugP2Facing
+                p2Input
             );
-
-            // M2 sẽ chuyển sang:
-            //
-            // _simulation.Step(
-            //     p1Input,
-            //     p2Input
-            // );
 
             // =====================================
             // 4. DEBUG INPUT EDGES
@@ -427,15 +501,20 @@ namespace FG.App
                 SimulationState state =
                     _simulation.State;
 
+                FighterState fighter =
+                    state.P1;
+
                 NumpadDirection direction =
                     Numpad.FromFrame(
                         p1Input,
-                        state.P1Facing
+                        fighter.Facing
                     );
 
                 Debug.Log(
                     $"[Input P1] Tick={state.Tick} | " +
-                    $"Facing={state.P1Facing} | " +
+                    $"State={fighter.StateId} | " +
+                    $"StateFrame={fighter.StateFrame} | " +
+                    $"Facing={fighter.Facing} | " +
                     $"Numpad={(int)direction} | " +
                     $"Held={p1Input.Held} | " +
                     $"Pressed={p1Input.Pressed} | " +
@@ -443,6 +522,7 @@ namespace FG.App
                 );
             }
         }
+
 
 
 
@@ -561,9 +641,12 @@ namespace FG.App
 
         private void OnGUI()
         {
+            if (_overlayHidden) return;
             if (!showDebugOverlay &&
                 !showInputOverlay &&
-                !showInputHistoryOverlay)
+                !showInputHistoryOverlay &&
+                !showInputBufferOverlay &&
+                !showFighterOverlay)
             {
                 return;
             }
@@ -578,6 +661,32 @@ namespace FG.App
             {
                 BuildClockOverlay(_overlayBuilder);
             }
+
+
+            if (showFighterOverlay &&
+                _simulation != null)
+            {
+                if (_overlayBuilder.Length > 0)
+                {
+                    _overlayBuilder.AppendLine();
+                }
+
+                BuildFighterOverlay(
+                    _overlayBuilder,
+                    PlayerId.P1
+                );
+
+                if (showP2Fighter)
+                {
+                    _overlayBuilder.AppendLine();
+
+                    BuildFighterOverlay(
+                        _overlayBuilder,
+                        PlayerId.P2
+                    );
+                }
+            }
+
 
             if (showInputOverlay &&
                 _p1Reader != null)
@@ -618,9 +727,35 @@ namespace FG.App
 
             
 
-            string content =
-                _overlayBuilder.ToString().TrimEnd();
 
+
+            
+            if (showInputBufferOverlay &&
+                _simulation != null)
+            {
+                if (_overlayBuilder.Length > 0)
+                {
+                    _overlayBuilder.AppendLine();
+                }
+
+                BuildInputBufferOverlay(
+                    _overlayBuilder,
+                    PlayerId.P1
+                );
+
+                if (showP2InputBuffer)
+                {
+                    _overlayBuilder.AppendLine();
+
+                    BuildInputBufferOverlay(
+                        _overlayBuilder,
+                        PlayerId.P2
+                    );
+                }
+            }
+
+
+            string content = _overlayBuilder.ToString().TrimEnd();
             GUIContent guiContent =
                 new GUIContent(content);
 
@@ -828,7 +963,7 @@ namespace FG.App
         private void BuildClockOverlay(
             StringBuilder builder)
         {
-            builder.AppendLine("FIGHTING TRAINING - M1");
+            builder.AppendLine("FIGHTING TRAINING - M3   [Tab: overlay]");
 
             builder.AppendLine(
                 "-------------------------"
@@ -1071,6 +1206,223 @@ namespace FG.App
 
 
         // =============================================
+        // BUILD INPUT BUFFER OVERLAY
+        // =============================================
+
+        private void BuildInputBufferOverlay(
+            StringBuilder builder,
+            PlayerId player)
+        {
+            if (_simulation == null)
+                return;
+
+            int count =
+                _simulation.GetInputBufferCount(player);
+
+            long clock =
+                _simulation.GetInputBufferClock(player);
+
+            bool frozen =
+                _simulation.IsInputBufferFrozen(player);
+
+            InputBufferSettings settings =
+                _simulation.GetInputBufferSettings(player);
+
+            builder.AppendLine(
+                $"{player} INPUT BUFFER ({count})"
+            );
+
+            builder.AppendLine(
+                "--------------------------------"
+            );
+
+            builder.AppendLine(
+                $"Buffer clock: {clock}"
+            );
+
+            builder.AppendLine(
+                $"Frozen: {frozen}"
+            );
+
+            builder.AppendLine(
+                $"Windows: Normal={settings.NormalTicks}f | " +
+                $"Jump={settings.JumpTicks}f | " +
+                $"Dash={settings.DashTicks}f"
+            );
+
+            if (count == 0)
+            {
+                builder.AppendLine("No pending commands");
+                return;
+            }
+
+            builder.AppendLine(
+                "Command | Source Tick | Remaining"
+            );
+
+            for (int i = 0;
+                i < InputBuffer.CommandCount;
+                i++)
+            {
+                BufferCommand command =
+                    (BufferCommand)i;
+
+                if (!_simulation.TryGetBufferedInput(
+                    player,
+                    command,
+                    out BufferedInput input))
+                {
+                    continue;
+                }
+
+                int remaining =
+                    input.RemainingAt(clock);
+
+                builder.Append(command);
+                builder.Append(" | ");
+
+                builder.Append(input.SourceTick);
+                builder.Append(" | ");
+
+                builder.Append(remaining);
+                builder.Append("f / ");
+
+                builder.Append(input.WindowTicks);
+                builder.Append("f");
+
+                builder.AppendLine();
+            }
+        }
+
+
+        
+        private void BuildFighterOverlay(
+            StringBuilder builder,
+            PlayerId player)
+        {
+            if (_simulation == null)
+                return;
+
+            FighterState fighter =
+                _simulation.GetFighter(player);
+
+            FighterMovementSettings movement =
+                _simulation.GetMovementSettings(player);
+
+            builder.AppendLine(
+                $"{player} FIGHTER STATE"
+            );
+
+            builder.AppendLine(
+                "--------------------------------"
+            );
+
+            // FSM.
+            builder.AppendLine(
+                $"State: {fighter.StateId}"
+            );
+
+            builder.AppendLine(
+                $"StateFrame: {fighter.StateFrame}"
+            );
+
+            CharacterDefinition character = _simulation.GetCharacter(player);
+            builder.AppendLine($"HP: {fighter.Health}/{character.MaxHealth}");
+            FighterCombatData combat = fighter.CombatData;
+            builder.AppendLine($"Combo taken: {(combat.ComboActive ? "active" : "ended")} | " +
+                $"{combat.ComboHitCount} hits | {combat.ComboDamage} damage");
+            builder.AppendLine($"Juggle: {combat.JuggleBudgetRemaining}/{character.ComboRules.JuggleBudget} | " +
+                $"gravity {combat.GravityScalePermille / 10f:F0}%");
+            if (fighter.StateId == FighterStateId.Knockdown || fighter.StateId == FighterStateId.Wakeup)
+                builder.AppendLine($"Recovery: {fighter.StateId} {fighter.StunRemaining}f | " +
+                    $"quick-rise {(combat.QuickRiseAvailable ? "available" : "used/unavailable")}");
+            if (fighter.StateId == FighterStateId.Attack &&
+                character.TryGetMove(fighter.ActiveMoveId, out MoveDefinition activeMove))
+            {
+                builder.AppendLine(
+                    $"Move: {activeMove.Name} | frame {fighter.StateFrame + 1} | " +
+                    $"{activeMove.Startup}/{activeMove.Active}/{activeMove.Recovery}f (total {activeMove.TotalFrames})"
+                );
+            }
+            else
+            {
+                builder.AppendLine("Move: -");
+            }
+            if (_simulation.State.HasContact && _simulation.State.LastContact.Tick == _simulation.CurrentTick)
+            {
+                CombatContact contact = _simulation.State.LastContact;
+                builder.AppendLine($"Last contact: {contact.Type} | damage {contact.Damage} | " +
+                    $"combo {contact.ComboHitCount} ({contact.ComboDamage}) | scale {contact.DamageScalePermille / 10f:F0}% | " +
+                    $"advantage {contact.FrameAdvantage:+#;-#;0}f");
+            }
+            builder.AppendLine("Boxes: hit red | hurt teal | push yellow | throw violet | proximity purple");
+
+            builder.AppendLine(
+                $"Facing: {fighter.Facing}"
+            );
+
+            // Position.
+            builder.AppendLine(
+                $"Position: ({fighter.PositionX}, " +
+                $"{fighter.PositionY})"
+            );
+
+            builder.AppendLine(
+                $"Position Raw: ({fighter.PositionX.Raw}, " +
+                $"{fighter.PositionY.Raw})"
+            );
+
+            // Velocity.
+            builder.AppendLine(
+                $"Velocity/tick: ({fighter.VelocityX}, " +
+                $"{fighter.VelocityY})"
+            );
+
+            builder.AppendLine(
+                $"Velocity Raw: ({fighter.VelocityX.Raw}, " +
+                $"{fighter.VelocityY.Raw})"
+            );
+
+            // Display conversion only.
+            double speedXPerSecond =
+                (double)fighter.VelocityX.Raw
+                * SimInfo.TicksPerSecond
+                / Fix.Scale;
+
+            double speedYPerSecond =
+                (double)fighter.VelocityY.Raw
+                * SimInfo.TicksPerSecond
+                / Fix.Scale;
+
+            builder.AppendLine(
+                $"Velocity/sec: " +
+                $"({speedXPerSecond:F3}, " +
+                $"{speedYPerSecond:F3})"
+            );
+
+            var air = _simulation.GetMobilitySettings(player);
+            builder.AppendLine($"Jump prep/landing: {air.PreJumpTicks}/{air.LandingTicks} ticks");
+            builder.AppendLine($"Launch Y / gravity: {air.JumpSpeed} / {air.Gravity}");
+            builder.AppendLine($"Air dashes: {fighter.AirDashesUsed}/{air.MaxAirDashes}");
+            // Movement Settings.
+            builder.AppendLine(
+                $"Walk F/B: " +
+                $"{movement.ForwardWalkSpeed} / " +
+                $"{movement.BackwardWalkSpeed}"
+            );
+
+            builder.AppendLine(
+                $"Accel/Decel: " +
+                $"{movement.GroundAcceleration} / " +
+                $"{movement.GroundDeceleration}"
+            );
+        }
+
+
+
+
+
+        // =============================================
         // FORMAT L / M / H
         // =============================================
 
@@ -1108,6 +1460,7 @@ namespace FG.App
         
         private void OnDisable()
         {
+            if (_stageView != null) _stageView.gameObject.SetActive(false);
             // Dispose Unity Input System actions.
             _p1Reader?.Dispose();
             _p1Reader = null;

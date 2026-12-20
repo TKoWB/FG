@@ -1,0 +1,28 @@
+{
+  "id": "5L",
+  "name": "Jab",
+  "slot": "5L",
+  "frames": { "startup": 5, "active": 2, "recovery": 8 },
+  "properties": {
+    "damage": 50,
+    "hitstun": 14,
+    "blockstun": 10,
+    "hitstop": 6,
+    "blockstop": 4,
+    "pushbackHit": 120,
+    "pushbackBlock": 80
+  },
+  "cancels": [
+    { "frameStart": 5, "frameEnd": 6, "on": ["hit"], "targetSlots": ["2M", "5H", "5M"] }
+  ],
+  "hitboxes": [
+    {
+      "frameStart": 5,
+      "frameEnd": 6,
+      "rect": { "x": 200, "y": 650, "width": 1000, "height": 600 },
+      "priority": 10,
+      "guard": "Mid",
+      "hitIndex": 0
+    }
+  ]
+}

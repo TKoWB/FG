@@ -1,0 +1,27 @@
+{
+  "id": "5H",
+  "name": "Heavy Swing",
+  "slot": "5H",
+  "frames": { "startup": 12, "active": 3, "recovery": 18 },
+  "properties": {
+    "damage": 150,
+    "hitstun": 22,
+    "blockstun": 15,
+    "hitstop": 10,
+    "blockstop": 6,
+    "pushbackHit": 260,
+    "pushbackBlock": 180,
+    "knockdown": "Soft",
+    "launch": { "velocityXRaw": 40, "velocityYRaw": 190 }
+  },
+  "hitboxes": [
+    {
+      "frameStart": 12,
+      "frameEnd": 14,
+      "rect": { "x": 200, "y": 450, "width": 1650, "height": 850 },
+      "priority": 30,
+      "guard": "Mid",
+      "hitIndex": 0
+    }
+  ]
+}

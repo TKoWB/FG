@@ -3,50 +3,58 @@ using System;
 
 namespace FG.Sim
 {
-    /// <summary>
-    /// Stable 64-bit checksum dành cho simulation.
-    ///
-    /// Không sử dụng GetHashCode của object,
-    /// HashCode.Combine hoặc dữ liệu Unity.
-    /// </summary>
     internal static class StateChecksum
     {
-        // =========================================
-        // 1. CONSTANTS
-        // =========================================
-
         private const ulong OffsetBasis =
             14695981039346656037UL;
 
         private const ulong Prime =
             1099511628211UL;
 
-        // Tăng version khi thay đổi cấu trúc checksum.
-        private const ulong ChecksumVersion = 1UL;
+        private const ulong ChecksumVersion = 9UL;
 
         // =========================================
-        // 2. COMPUTE SIMULATION CHECKSUM
+        // 1. COMPUTE
         // =========================================
 
+        
         public static ulong Compute(
             SimulationState state,
             InputHistory p1History,
-            InputHistory p2History)
+            InputHistory p2History,
+            InputBuffer p1Buffer,
+            InputBuffer p2Buffer,
+            FighterMovementSettings p1Movement,
+            FighterMovementSettings p2Movement, MobilitySettings p1Air, MobilitySettings p2Air,
+            DashTap p1Tap, DashTap p2Tap, CharacterDefinition p1Character, CharacterDefinition p2Character)
         {
             ulong hash = OffsetBasis;
 
-            // Schema version.
             Add(ref hash, ChecksumVersion);
 
-            // Global simulation tick.
             Add(ref hash, (ulong)state.Tick);
+            AddCombatContact(ref hash, state.LastContact);
+            Add(ref hash, (ulong)state.ProjectileCount);
+            for (int i = 0; i < state.ProjectileCount; i++)
+                AddProjectile(ref hash, state.GetProjectile(i));
+            Add(ref hash, (ulong)state.EventCount);
+            for (int i = 0; i < state.EventCount; i++)
+                AddEvent(ref hash, state.GetEvent(i));
 
-            // P1.
+            // =====================================
+            // PLAYER 1
+            // =====================================
+
             Add(ref hash, (ulong)PlayerId.P1);
 
-            AddFacing(
+            AddFighter(
                 ref hash,
-                state.P1Facing
+                state.P1
+            );
+
+            AddMovementSettings(
+                ref hash,
+                p1Movement
             );
 
             AddFrame(
@@ -59,12 +67,25 @@ namespace FG.Sim
                 p1History
             );
 
-            // P2.
+            AddBuffer(
+                ref hash,
+                p1Buffer
+            );
+
+            // =====================================
+            // PLAYER 2
+            // =====================================
+
             Add(ref hash, (ulong)PlayerId.P2);
 
-            AddFacing(
+            AddFighter(
                 ref hash,
-                state.P2Facing
+                state.P2
+            );
+
+            AddMovementSettings(
+                ref hash,
+                p2Movement
             );
 
             AddFrame(
@@ -77,23 +98,27 @@ namespace FG.Sim
                 p2History
             );
 
+            AddBuffer(
+                ref hash,
+                p2Buffer
+            );
+
+            AddMobility(ref hash, p1Air, p1Tap);
+            AddMobility(ref hash, p2Air, p2Tap);
+            Add(ref hash, p1Character.DefinitionHash);
+            Add(ref hash, p2Character.DefinitionHash);
             return hash;
         }
 
+
         // =========================================
-        // 3. ADD INTEGER
+        // 2. ADD INTEGER
         // =========================================
 
-        /// <summary>
-        /// Đưa 8 byte vào hash theo thứ tự cố định.
-        /// Byte thấp trước, byte cao sau.
-        /// </summary>
         private static void Add(
             ref ulong hash,
             ulong value)
         {
-            // Overflow ở đây là chủ đích
-            // của thuật toán FNV-1a.
             unchecked
             {
                 for (int i = 0; i < 8; i++)
@@ -108,6 +133,42 @@ namespace FG.Sim
         }
 
         // =========================================
+        // 3. ADD FIXED-POINT
+        // =========================================
+
+        private static void AddMobility(ref ulong hash, MobilitySettings air, DashTap tap)
+        {
+            Add(ref hash, (ulong)air.PreJumpTicks);
+            Add(ref hash, (ulong)air.LandingTicks);
+            Add(ref hash, (ulong)air.TapWindow);
+            Add(ref hash, (ulong)air.DashTicks);
+            Add(ref hash, (ulong)air.BackDashTicks);
+            Add(ref hash, (ulong)air.AirDashTicks);
+            Add(ref hash, (ulong)air.MaxAirDashes);
+            AddFix(ref hash, air.JumpSpeed);
+            AddFix(ref hash, air.AirSpeed);
+            AddFix(ref hash, air.Gravity);
+            AddFix(ref hash, air.DashSpeed);
+            AddFix(ref hash, air.BackDashSpeed);
+            AddFix(ref hash, air.AirDashSpeed);
+            Add(ref hash, (ulong)tap.Tick);
+            Add(ref hash, (ulong)(tap.Axis + 1));
+            AddFacing(ref hash, tap.Facing);
+        }
+
+        private static void AddFix(
+            ref ulong hash,
+            Fix value)
+        {
+            // Giữ nguyên biểu diễn 32-bit,
+            // kể cả khi Raw là số âm.
+            Add(
+                ref hash,
+                unchecked((uint)value.Raw)
+            );
+        }
+
+        // =========================================
         // 4. ADD FACING
         // =========================================
 
@@ -115,9 +176,6 @@ namespace FG.Sim
             ref ulong hash,
             Facing facing)
         {
-            // Facing.Left  = -1 -> 0
-            // Facing.Right =  1 -> 2
-
             Add(
                 ref hash,
                 (ulong)((int)facing + 1)
@@ -125,7 +183,137 @@ namespace FG.Sim
         }
 
         // =========================================
-        // 5. ADD INPUT FRAME
+        // 5. ADD FIGHTER STATE
+        // =========================================
+
+        private static void AddFighter(
+            ref ulong hash,
+            FighterState fighter)
+        {
+            AddFix(
+                ref hash,
+                fighter.PositionX
+            );
+
+            AddFix(
+                ref hash,
+                fighter.PositionY
+            );
+
+            AddFix(
+                ref hash,
+                fighter.VelocityX
+            );
+
+            AddFix(
+                ref hash,
+                fighter.VelocityY
+            );
+
+            AddFacing(
+                ref hash,
+                fighter.Facing
+            );
+
+            Add(
+                ref hash,
+                (ulong)fighter.StateId
+            );
+
+            Add(
+                ref hash,
+                (ulong)fighter.StateFrame
+            );
+            Add(ref hash, (ulong)(fighter.JumpAxis + 1));
+            Add(ref hash, (ulong)fighter.AirDashesUsed);
+            Add(ref hash, (ulong)fighter.Health);
+            Add(ref hash, (ulong)fighter.StunRemaining);
+            Add(ref hash, (ulong)(fighter.ActiveMoveId + 1));
+            Add(ref hash, fighter.HitboxMask);
+            Add(ref hash, fighter.IsAirborne ? 1UL : 0UL);
+            Add(ref hash, fighter.ProjectileSpawned ? 1UL : 0UL);
+            Add(ref hash, (ulong)fighter.HitstopRemaining);
+            Add(ref hash, (ulong)fighter.ActiveMoveStartTick);
+            Add(ref hash, (ulong)fighter.MoveOutcome);
+            FighterCombatData combat = fighter.CombatData;
+            Add(ref hash, combat.ComboActive ? 1UL : 0UL);
+            Add(ref hash, (ulong)combat.ComboOwner);
+            Add(ref hash, (ulong)combat.ComboHitCount);
+            Add(ref hash, (ulong)combat.ComboDamage);
+            Add(ref hash, (ulong)combat.JuggleBudgetRemaining);
+            Add(ref hash, (ulong)combat.GravityScalePermille);
+            Add(ref hash, (ulong)combat.Knockdown);
+            Add(ref hash, (ulong)combat.PendingKnockdown);
+            Add(ref hash, (ulong)combat.PendingKnockdownTicks);
+            Add(ref hash, combat.QuickRiseAvailable ? 1UL : 0UL);
+            Add(ref hash, (ulong)combat.OtgHitsTaken);
+        }
+
+        private static void AddProjectile(ref ulong hash, ProjectileState projectile)
+        {
+            Add(ref hash, (ulong)projectile.Owner);
+            Add(ref hash, (ulong)projectile.MoveId);
+            Add(ref hash, (ulong)projectile.HitIndex);
+            AddFix(ref hash, projectile.PositionX);
+            AddFix(ref hash, projectile.PositionY);
+            AddFix(ref hash, projectile.VelocityX);
+            Add(ref hash, (ulong)projectile.RemainingTicks);
+        }
+
+        private static void AddEvent(ref ulong hash, SimEvent simEvent)
+        {
+            Add(ref hash, (ulong)simEvent.Tick);
+            Add(ref hash, (ulong)simEvent.Type);
+            Add(ref hash, (ulong)simEvent.Source);
+            Add(ref hash, (ulong)simEvent.Target);
+            Add(ref hash, (ulong)simEvent.MoveId);
+            Add(ref hash, (ulong)simEvent.Damage);
+            Add(ref hash, unchecked((uint)simEvent.HitIndex));
+            Add(ref hash, (ulong)simEvent.ComboHitCount);
+            Add(ref hash, (ulong)simEvent.ComboDamage);
+            Add(ref hash, (ulong)simEvent.DamageScalePermille);
+        }
+
+        private static void AddCombatContact(ref ulong hash, CombatContact contact)
+        {
+            Add(ref hash, (ulong)contact.Tick);
+            Add(ref hash, (ulong)contact.Attacker);
+            Add(ref hash, (ulong)(contact.MoveId + 1));
+            Add(ref hash, (ulong)contact.Type);
+            Add(ref hash, (ulong)contact.Damage);
+            Add(ref hash, unchecked((uint)contact.FrameAdvantage));
+            Add(ref hash, (ulong)contact.ComboHitCount);
+            Add(ref hash, (ulong)contact.ComboDamage);
+            Add(ref hash, (ulong)contact.DamageScalePermille);
+        }
+
+                private static void AddMovementSettings(
+            ref ulong hash,
+            FighterMovementSettings settings)
+        {
+            AddFix(
+                ref hash,
+                settings.ForwardWalkSpeed
+            );
+
+            AddFix(
+                ref hash,
+                settings.BackwardWalkSpeed
+            );
+
+            AddFix(
+                ref hash,
+                settings.GroundAcceleration
+            );
+
+            AddFix(
+                ref hash,
+                settings.GroundDeceleration
+            );
+        }
+
+        // =========================================
+        // 6. ADD INPUT FRAME
         // =========================================
 
         private static void AddFrame(
@@ -140,7 +328,7 @@ namespace FG.Sim
         }
 
         // =========================================
-        // 6. ADD INPUT HISTORY
+        // 7. ADD INPUT HISTORY
         // =========================================
 
         private static void AddHistory(
@@ -151,7 +339,6 @@ namespace FG.Sim
 
             Add(ref hash, (ulong)history.Count);
 
-            // Hash theo thứ tự tick cũ -> mới.
             for (int ago = history.Count - 1;
                  ago >= 0;
                  ago--)
@@ -180,6 +367,83 @@ namespace FG.Sim
                 AddFrame(
                     ref hash,
                     entry.Frame
+                );
+            }
+        }
+
+        // =========================================
+        // 8. ADD INPUT BUFFER
+        // =========================================
+
+        private static void AddBuffer(
+            ref ulong hash,
+            InputBuffer buffer)
+        {
+            Add(
+                ref hash,
+                (ulong)buffer.Settings.NormalTicks
+            );
+
+            Add(
+                ref hash,
+                (ulong)buffer.Settings.JumpTicks
+            );
+
+            Add(
+                ref hash,
+                (ulong)buffer.Settings.DashTicks
+            );
+
+            Add(
+                ref hash,
+                (ulong)buffer.Clock
+            );
+
+            Add(
+                ref hash,
+                buffer.IsFrozen ? 1UL : 0UL
+            );
+
+            Add(
+                ref hash,
+                (ulong)buffer.Count
+            );
+
+            for (int i = 0;
+                 i < InputBuffer.CommandCount;
+                 i++)
+            {
+                BufferCommand command =
+                    (BufferCommand)i;
+
+                Add(ref hash, (ulong)command);
+
+                bool exists = buffer.TryPeek(
+                    command,
+                    out BufferedInput input
+                );
+
+                Add(
+                    ref hash,
+                    exists ? 1UL : 0UL
+                );
+
+                if (!exists)
+                    continue;
+
+                Add(
+                    ref hash,
+                    (ulong)input.SourceTick
+                );
+
+                Add(
+                    ref hash,
+                    (ulong)input.BufferedAt
+                );
+
+                Add(
+                    ref hash,
+                    (ulong)input.WindowTicks
                 );
             }
         }

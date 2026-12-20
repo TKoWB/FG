@@ -1,0 +1,28 @@
+{
+  "id": "j.L",
+  "name": "Air Jab",
+  "slot": "j.L",
+  "frames": { "startup": 6, "active": 3, "recovery": 10 },
+  "properties": {
+    "damage": 55,
+    "hitstun": 15,
+    "blockstun": 11,
+    "hitstop": 7,
+    "blockstop": 4,
+    "pushbackHit": 130,
+    "pushbackBlock": 90
+  },
+  "cancels": [
+    { "frameStart": 6, "frameEnd": 8, "on": ["hit"], "targetSlots": ["j.M"] }
+  ],
+  "hitboxes": [
+    {
+      "frameStart": 6,
+      "frameEnd": 8,
+      "rect": { "x": 150, "y": 500, "width": 1150, "height": 850 },
+      "priority": 10,
+      "guard": "Mid",
+      "hitIndex": 0
+    }
+  ]
+}

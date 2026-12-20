@@ -1,0 +1,28 @@
+{
+  "id": "2L",
+  "name": "Low Kick",
+  "slot": "2L",
+  "frames": { "startup": 6, "active": 2, "recovery": 9 },
+  "properties": {
+    "damage": 45,
+    "hitstun": 13,
+    "blockstun": 10,
+    "hitstop": 6,
+    "blockstop": 4,
+    "pushbackHit": 100,
+    "pushbackBlock": 70
+  },
+  "cancels": [
+    { "frameStart": 6, "frameEnd": 7, "on": ["hit"], "targetSlots": ["5M", "5H"] }
+  ],
+  "hitboxes": [
+    {
+      "frameStart": 6,
+      "frameEnd": 7,
+      "rect": { "x": 200, "y": 0, "width": 950, "height": 520 },
+      "priority": 10,
+      "guard": "Low",
+      "hitIndex": 0
+    }
+  ]
+}

@@ -1,0 +1,60 @@
+{
+  "maxHealth": 1000,
+  "movement": {
+    "forwardWalkSpeedRaw": 60,
+    "backwardWalkSpeedRaw": 40,
+    "groundAccelerationRaw": 20,
+    "groundDecelerationRaw": 20
+  },
+  "mobility": {
+    "preJumpTicks": 3,
+    "landingTicks": 3,
+    "tapWindow": 10,
+    "dashTicks": 8,
+    "backDashTicks": 6,
+    "airDashTicks": 6,
+    "maxAirDashes": 1,
+    "jumpSpeedRaw": 240,
+    "airSpeedRaw": 80,
+    "gravityRaw": 16,
+    "dashSpeedRaw": 180,
+    "backDashSpeedRaw": 150,
+    "airDashSpeedRaw": 200
+  },
+  "combo": {
+    "damageScalingPermille": [1000, 1000, 900, 800, 700, 600, 500, 400, 300, 200],
+    "damageFloorPermille": 200,
+    "hitstunDecayStepPermille": 60,
+    "minimumHitstunPermille": 400,
+    "juggleBudget": 4,
+    "juggleGravityStepPermille": 50,
+    "maximumJuggleGravityPermille": 2000,
+    "softKnockdownTicks": 30,
+    "hardKnockdownTicks": 45,
+    "quickRiseTicks": 12,
+    "wakeupTicks": 3,
+    "reversalBufferTicks": 6,
+    "wakeupThrowInvulnerabilityTicks": 3,
+    "maxOtgHitsPerCombo": 1
+  },
+  "boxes": {
+    "push": { "x": -350, "y": 0, "width": 700, "height": 1500 },
+    "hurt": [
+      { "x": -220, "y": 0, "width": 440, "height": 1450 }
+    ],
+    "throw": [
+      { "x": 200, "y": 0, "width": 700, "height": 1200 }
+    ],
+    "proximity": { "x": -900, "y": 0, "width": 1800, "height": 1500 }
+  },
+  "slots": [
+    { "slot": "5L", "moveId": "5L" },
+    { "slot": "5M", "moveId": "5M" },
+    { "slot": "5H", "moveId": "5H" },
+    { "slot": "2L", "moveId": "2L" },
+    { "slot": "2M", "moveId": "2M" },
+    { "slot": "j.L", "moveId": "j.L" },
+    { "slot": "j.M", "moveId": "j.M" },
+    { "slot": "623H", "moveId": "623H" }
+  ]
+}

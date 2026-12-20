@@ -1,0 +1,26 @@
+{
+  "id": "j.M",
+  "name": "Air Follow-up",
+  "slot": "j.M",
+  "frames": { "startup": 7, "active": 3, "recovery": 12 },
+  "properties": {
+    "damage": 85,
+    "hitstun": 18,
+    "blockstun": 12,
+    "hitstop": 8,
+    "blockstop": 5,
+    "pushbackHit": 150,
+    "pushbackBlock": 100,
+    "juggleCost": 1
+  },
+  "hitboxes": [
+    {
+      "frameStart": 7,
+      "frameEnd": 9,
+      "rect": { "x": 180, "y": 350, "width": 1300, "height": 850 },
+      "priority": 20,
+      "guard": "Mid",
+      "hitIndex": 0
+    }
+  ]
+}

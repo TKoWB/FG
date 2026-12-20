@@ -1,0 +1,6 @@
+{
+    "name": "FG.Stage.Tests",
+    "references": ["FG.App", "FG.Presentation", "FG.Sim", "Unity.InputSystem"],
+    "optionalUnityReferences": ["TestAssemblies"],
+    "autoReferenced": false
+}

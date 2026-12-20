@@ -1,0 +1,39 @@
+{
+  "id": "623H",
+  "name": "Rising Break",
+  "slot": "623H",
+  "type": "Special",
+  "input": {
+    "buttons": ["Heavy"],
+    "motion": "DragonPunch",
+    "motionWindowTicks": 20,
+    "buttonLeniencyTicks": 2,
+    "priority": 10
+  },
+  "reversal": true,
+  "invulnerability": [
+    { "frameStart": 1, "frameEnd": 3, "mask": ["Strike", "Throw"] }
+  ],
+  "frames": { "startup": 7, "active": 3, "recovery": 24 },
+  "properties": {
+    "damage": 120,
+    "hitstun": 24,
+    "blockstun": 15,
+    "hitstop": 10,
+    "blockstop": 6,
+    "pushbackHit": 230,
+    "pushbackBlock": 170,
+    "knockdown": "Soft",
+    "launch": { "velocityXRaw": 0, "velocityYRaw": 220 }
+  },
+  "hitboxes": [
+    {
+      "frameStart": 7,
+      "frameEnd": 9,
+      "rect": { "x": 50, "y": 500, "width": 1050, "height": 1450 },
+      "priority": 30,
+      "guard": "Mid",
+      "hitIndex": 0
+    }
+  ]
+}

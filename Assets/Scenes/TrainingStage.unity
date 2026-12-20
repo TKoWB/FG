@@ -155,8 +155,8 @@ Camera:
   m_GameObject: {fileID: 307320161}
   m_Enabled: 1
   serializedVersion: 2
-  m_ClearFlags: 1
-  m_BackGroundColor: {r: 0.19215687, g: 0.3019608, b: 0.4745098, a: 0}
+  m_ClearFlags: 2
+  m_BackGroundColor: {r: 0.105, g: 0.128, b: 0.15, a: 1}
   m_projectionMatrixMode: 1
   m_GateFitMode: 2
   m_FOVAxisMode: 0
@@ -313,6 +313,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: cedea24dc383dda4ebdeb9c223537540, type: 3}
   m_Name: 
   m_EditorClassIdentifier: FG.App::FG.App.SimulationRunner
+  stageCamera: {fileID: 307320163}
+  stageMaterial: {fileID: 2100000, guid: 9dfc825aed78fcd4ba02077103263b40, type: 2}
   limitRenderFps: 1
   targetRenderFps: 60
   showDebugOverlay: 1

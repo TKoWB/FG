@@ -1,0 +1,28 @@
+{
+  "id": "2M",
+  "name": "Sweep",
+  "slot": "2M",
+  "frames": { "startup": 10, "active": 3, "recovery": 16 },
+  "properties": {
+    "damage": 100,
+    "hitstun": 18,
+    "blockstun": 12,
+    "hitstop": 8,
+    "blockstop": 5,
+    "pushbackHit": 220,
+    "pushbackBlock": 150
+  },
+  "cancels": [
+    { "frameStart": 10, "frameEnd": 12, "on": ["hit"], "targetSlots": ["5H"] }
+  ],
+  "hitboxes": [
+    {
+      "frameStart": 10,
+      "frameEnd": 12,
+      "rect": { "x": 200, "y": 0, "width": 1250, "height": 480 },
+      "priority": 20,
+      "guard": "Low",
+      "hitIndex": 0
+    }
+  ]
+}

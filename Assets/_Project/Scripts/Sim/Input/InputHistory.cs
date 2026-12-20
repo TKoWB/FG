@@ -256,6 +256,34 @@ namespace FG.Sim
             );
         }
 
+        internal void CopyStateTo(
+            InputHistoryEntry[] destination,
+            out int nextWrite,
+            out int count)
+        {
+            if (destination == null || destination.Length != Capacity)
+                throw new ArgumentException("Input history snapshot capacity mismatch.", nameof(destination));
+
+            Array.Copy(_entries, destination, Capacity);
+            nextWrite = _nextWrite;
+            count = _count;
+        }
+
+        internal void RestoreStateFrom(
+            InputHistoryEntry[] source,
+            int nextWrite,
+            int count)
+        {
+            if (source == null || source.Length != Capacity ||
+                nextWrite < 0 || nextWrite >= Capacity ||
+                count < 0 || count > Capacity)
+                throw new ArgumentException("Input history snapshot is invalid.", nameof(source));
+
+            Array.Copy(source, _entries, Capacity);
+            _nextWrite = nextWrite;
+            _count = count;
+        }
+
         // =========================================
         // 9. RESET HISTORY
         // =========================================
