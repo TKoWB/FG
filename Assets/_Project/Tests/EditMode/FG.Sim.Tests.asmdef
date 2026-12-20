@@ -1,0 +1,14 @@
+{
+    "name": "FG.Sim.Tests",
+    "rootNamespace": "FG.Sim.Tests",
+    "references": [
+        "FG.Sim"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "autoReferenced": false,
+    "optionalUnityReferences": [
+        "TestAssemblies"
+    ]
+}
