@@ -53,8 +53,13 @@
     <Analyzer Include="D:\6000.6.9f1\Editor\Data\BCLExtensions\TargetingPacks\netstandard2.1\analyzers\dotnet\roslyn4.0\cs\System.Text.Json.SourceGeneration.dll" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="Assets\_Project\Scripts\Sim\Core\StateChecksum.cs" />
+    <Compile Include="Assets\_Project\Scripts\Sim\Core\Simulation.cs" />
     <Compile Include="Assets\_Project\Scripts\Sim\Math\Fix.cs" />
     <Compile Include="Assets\_Project\Scripts\Sim\SimInfo.cs" />
+    <Compile Include="Assets\_Project\Scripts\Sim\Input\Numpad.cs" />
+    <Compile Include="Assets\_Project\Scripts\Sim\Input\InputHistory.cs" />
+    <Compile Include="Assets\_Project\Scripts\Sim\Input\InputFrame.cs" />
   </ItemGroup>
   <ItemGroup>
     <None Include="Assets\_Project\Scripts\Sim\FG.Sim.asmdef" />

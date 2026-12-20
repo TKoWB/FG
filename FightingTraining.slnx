@@ -1,6 +1,7 @@
 ﻿<Solution>
   <Project Path="FG.App.csproj" />
-  <Project Path="Unity.2D.Welcome.csproj" />
   <Project Path="FG.Sim.csproj" />
   <Project Path="FG.Sim.Tests.csproj" />
+  <Project Path="Unity.2D.Welcome.csproj" />
+  <Project Path="FG.App.Tests.csproj" />
 </Solution>
