@@ -1,0 +1,16 @@
+{
+    "name": "FG.Data",
+    "rootNamespace": "",
+    "references": [
+        "GUID:56b79363dc0a3b94f93b2a0164552ab5"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
